@@ -11,6 +11,7 @@
   // Config
   // ---------------------------
   const STORAGE_KEY = 'xhouse_ruleta_options_v1';
+  const DRAFT_KEY = 'xhouse_draft_v1';
   const MAX_OPTIONS = 200;
   const MAX_OPTION_LENGTH = 120;
   const DEFAULT_OPTIONS = [
@@ -71,6 +72,7 @@
   function init() {
     initLock();
     applyHashOptions();
+    restoreDraft();
     bindEvents();
     initSync();
     render();
@@ -137,6 +139,7 @@
 
     optionInput.addEventListener('input', () => {
       clearHint();
+      saveDraft();
     });
 
     resetBtn.addEventListener('click', () => {
@@ -234,7 +237,40 @@
     } catch (err) {
       // Ignorar (modo privado, etc.)
     }
+    updateShareHash();
     scheduleRemotePush();
+  }
+
+  // Guardar el texto que se está escribiendo (aunque aún no se pulse Agregar)
+  function saveDraft() {
+    try {
+      localStorage.setItem(DRAFT_KEY, String(optionInput.value || ''));
+    } catch (err) {
+      // Ignorar
+    }
+  }
+
+  function restoreDraft() {
+    try {
+      const draft = localStorage.getItem(DRAFT_KEY);
+      if (draft) optionInput.value = draft;
+    } catch (err) {
+      // Ignorar
+    }
+  }
+
+  // La URL lleva siempre las opciones: basta con abrir ese enlace en otro dispositivo
+  function updateShareHash() {
+    try {
+      const encoded = toBase64Url(JSON.stringify(options));
+      const base = window.location.href.split('#')[0];
+      const next = encoded.length <= 6000 ? base + '#o=' + encoded : base;
+      if (next !== window.location.href) {
+        window.history.replaceState(null, '', next);
+      }
+    } catch (err) {
+      // Ignorar (p. ej. file:// con restricciones)
+    }
   }
 
   // ===========================================
@@ -388,6 +424,7 @@
           // Ignorar
         }
       }
+      updateShareHash();
       render();
       return true;
     } catch (err) {
@@ -589,6 +626,7 @@
     }
 
     optionInput.value = '';
+    saveDraft();
     const parts = ['Se ' + (added === 1 ? 'agregó 1 opción' : 'agregaron ' + added + ' opciones') + '.'];
     if (duplicates > 0) parts.push(duplicates + ' duplicada(s) omitida(s).');
     if (tooLong > 0) parts.push(tooLong + ' demasiado larga(s).');
