@@ -1,0 +1,732 @@
+﻿/**
+ * XHOUSE - Ruleta personalizable
+ * - Agrega / edita / elimina opciones
+ * - Gira con animación
+ * - Guarda en localStorage
+ */
+(() => {
+  'use strict';
+
+  // ---------------------------
+  // Config
+  // ---------------------------
+  const STORAGE_KEY = 'xhouse_ruleta_options_v1';
+  const DEFAULT_OPTIONS = [
+    'Opción 1',
+    'Opción 2',
+    'Opción 3',
+    'Opción 4',
+    'Opción 5',
+    'Opción 6'
+  ];
+
+  // Paleta de la ruleta (rojo/negro/grises)
+  const SLICE_COLORS = [
+    '#d91f30', // rojo
+    '#141212', // negro
+    '#a81726', // rojo oscuro
+    '#2a2525', // gris oscuro
+    '#e02a3a', // rojo brillante
+    '#1b1818', // negro suave
+    '#8f1320', // borgoña
+    '#332c2c'  // gris
+  ];
+
+  // ---------------------------
+  // Estado
+  // ---------------------------
+  let options = loadOptions();
+  let rotation = 0;          // radianes actuales
+  let isSpinning = false;
+  let spinAnimId = null;
+
+  // ---------------------------
+  // DOM
+  // ---------------------------
+  const canvas = document.getElementById('wheelCanvas');
+  const ctx = canvas.getContext('2d');
+  const spinBtn = document.getElementById('spinBtn');
+  const resultValue = document.getElementById('resultValue');
+  const resultCard = document.getElementById('resultCard');
+  const addForm = document.getElementById('addForm');
+  const optionInput = document.getElementById('optionInput');
+  const optionsList = document.getElementById('optionsList');
+  const emptyState = document.getElementById('emptyState');
+  const optionCountLabel = document.getElementById('optionCountLabel');
+  const optionsListCount = document.getElementById('optionsListCount');
+  const resetBtn = document.getElementById('resetBtn');
+  const formHint = document.getElementById('formHint');
+
+  // ---------------------------
+  // Init
+  // ---------------------------
+  function init() {
+    initLock();
+    bindEvents();
+    render();
+    // Redibujar al cambiar tamaño (el canvas es responsive)
+    window.addEventListener('resize', debounce(() => {
+      drawWheel(rotation);
+    }, 120));
+  }
+
+  // ---------------------------
+  // Password gate (básico, lado cliente)
+  // ---------------------------
+  const ACCESS_PASSWORD = '2208';
+  const ACCESS_KEY = 'xhouse_access_v1';
+
+  function initLock() {
+    const lockScreen = document.getElementById('lockScreen');
+    const lockForm = document.getElementById('lockForm');
+    const lockInput = document.getElementById('lockInput');
+    const lockError = document.getElementById('lockError');
+    if (!lockScreen || !lockForm || !lockInput) return;
+
+    const unlocked = sessionStorage.getItem(ACCESS_KEY) === 'ok';
+    if (unlocked) {
+      lockScreen.classList.add('is-hidden');
+      document.body.classList.remove('is-locked');
+      return;
+    }
+
+    document.body.classList.add('is-locked');
+    lockScreen.classList.remove('is-hidden');
+
+    lockForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const value = String(lockInput.value || '').trim();
+      if (value === ACCESS_PASSWORD) {
+        sessionStorage.setItem(ACCESS_KEY, 'ok');
+        lockScreen.classList.add('is-hidden');
+        document.body.classList.remove('is-locked');
+        if (lockError) lockError.textContent = '';
+        lockInput.value = '';
+      } else {
+        if (lockError) lockError.textContent = 'Contraseña incorrecta. Inténtalo de nuevo.';
+        lockInput.focus();
+        lockInput.select();
+      }
+    });
+  }
+
+  function bindEvents() {
+    spinBtn.addEventListener('click', spin);
+
+    addForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      addOption(optionInput.value);
+    });
+
+    optionInput.addEventListener('input', () => {
+      clearHint();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      if (isSpinning) return;
+      const ok = window.confirm('¿Restaurar las opciones de ejemplo? Se reemplazará tu lista actual.');
+      if (!ok) return;
+      options = DEFAULT_OPTIONS.slice();
+      saveOptions();
+      setResult('Lista restaurada. Pulsa <span class="accent">GIRAR</span>.', false);
+      render();
+    });
+
+    // Delegación para editar/eliminar
+    optionsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const index = Number(btn.getAttribute('data-index'));
+      if (Number.isNaN(index)) return;
+      const action = btn.getAttribute('data-action');
+      if (action === 'delete') {
+        removeOption(index);
+      } else if (action === 'edit') {
+        startEdit(index);
+      }
+    });
+
+    // Guardar edición al perder foco o Enter
+    optionsList.addEventListener('keydown', (e) => {
+      const el = e.target.closest('[data-role="option-text"]');
+      if (!el) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        el.blur();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        el.dataset.cancelled = 'true';
+        el.blur();
+      }
+    });
+
+    optionsList.addEventListener('focusout', (e) => {
+      const el = e.target.closest('[data-role="option-text"]');
+      if (!el) return;
+      commitEdit(el);
+    });
+  }
+
+  // ---------------------------
+  // Storage
+  // ---------------------------
+  function loadOptions() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return DEFAULT_OPTIONS.slice();
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return DEFAULT_OPTIONS.slice();
+      const cleaned = parsed
+        .map((x) => (typeof x === 'string' ? x.trim() : ''))
+        .filter((x) => x.length > 0)
+        .slice(0, 50);
+      return cleaned.length > 0 ? cleaned : DEFAULT_OPTIONS.slice();
+    } catch (err) {
+      return DEFAULT_OPTIONS.slice();
+    }
+  }
+
+  function saveOptions() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(options));
+    } catch (err) {
+      // Ignorar (modo privado, etc.)
+    }
+  }
+
+  // ---------------------------
+  // Opciones CRUD
+  // ---------------------------
+  function addOption(rawValue) {
+    const value = normalizeOption(rawValue);
+    if (!value) {
+      showHint('Escribe una opción antes de agregar.', true);
+      optionInput.focus();
+      return;
+    }
+    if (value.length > 60) {
+      showHint('La opción es muy larga (máximo 60 caracteres).', true);
+      return;
+    }
+    if (options.length >= 50) {
+      showHint('Llegaste al máximo de 50 opciones.', true);
+      return;
+    }
+    const exists = options.some((o) => o.toLowerCase() === value.toLowerCase());
+    if (exists) {
+      showHint('Esa opción ya existe.', true);
+      return;
+    }
+    options.push(value);
+    optionInput.value = '';
+    clearHint();
+    saveOptions();
+    render();
+    // Scroll al final de la lista
+    requestAnimationFrame(() => {
+      optionsList.scrollTop = optionsList.scrollHeight;
+    });
+  }
+
+  function removeOption(index) {
+    if (isSpinning) return;
+    if (index < 0 || index >= options.length) return;
+    options.splice(index, 1);
+    saveOptions();
+    if (options.length < 2) {
+      setResult('Agrega al menos <span class="accent">2 opciones</span> para girar.', false);
+    }
+    render();
+  }
+
+  function startEdit(index) {
+    if (isSpinning) return;
+    const el = optionsList.querySelector('[data-role="option-text"][data-index="' + index + '"]');
+    if (!el) return;
+    el.dataset.original = options[index];
+    el.dataset.cancelled = 'false';
+    el.contentEditable = 'true';
+    el.focus();
+    // Seleccionar todo el texto
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function commitEdit(el) {
+    if (el.contentEditable !== 'true') return;
+    const index = Number(el.getAttribute('data-index'));
+    el.contentEditable = 'false';
+
+    if (el.dataset.cancelled === 'true') {
+      el.textContent = el.dataset.original || options[index] || '';
+      return;
+    }
+
+    const value = normalizeOption(el.textContent);
+    const original = el.dataset.original || '';
+
+    if (!value) {
+      // Si lo dejó vacío, revertir
+      el.textContent = original;
+      showHint('La opción no puede quedar vacía.', true);
+      return;
+    }
+
+    // Duplicado (permitiendo el mismo índice)
+    const duplicate = options.some((o, i) => i !== index && o.toLowerCase() === value.toLowerCase());
+    if (duplicate) {
+      el.textContent = original;
+      showHint('Ya existe otra opción con ese nombre.', true);
+      return;
+    }
+
+    options[index] = value;
+    el.textContent = value;
+    saveOptions();
+    drawWheel(rotation);
+  }
+
+  function normalizeOption(str) {
+    return String(str || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // ---------------------------
+  // Render
+  // ---------------------------
+  function render() {
+    renderList();
+    renderCounts();
+    drawWheel(rotation);
+    updateSpinState();
+  }
+
+  function renderCounts() {
+    const n = options.length;
+    const label = n === 1 ? '1 opción' : n + ' opciones';
+    optionCountLabel.textContent = label;
+    optionsListCount.textContent = String(n);
+  }
+
+  function renderList() {
+    optionsList.innerHTML = '';
+
+    if (options.length === 0) {
+      emptyState.classList.add('is-visible');
+      return;
+    }
+    emptyState.classList.remove('is-visible');
+
+    options.forEach((opt, index) => {
+      const li = document.createElement('li');
+      li.className = 'option-item';
+
+      const num = document.createElement('span');
+      num.className = 'option-index';
+      num.textContent = String(index + 1).padStart(2, '0');
+
+      const color = document.createElement('span');
+      color.className = 'option-color';
+      color.style.backgroundColor = SLICE_COLORS[index % SLICE_COLORS.length];
+      color.setAttribute('aria-hidden', 'true');
+
+      const text = document.createElement('span');
+      text.className = 'option-text';
+      text.textContent = opt;
+      text.setAttribute('data-role', 'option-text');
+      text.setAttribute('data-index', String(index));
+      text.setAttribute('title', 'Clic en editar para modificar');
+
+      const actions = document.createElement('div');
+      actions.className = 'option-actions';
+
+      actions.appendChild(makeIconButton({
+        action: 'edit',
+        index: index,
+        label: 'Editar "' + opt + '"',
+        className: 'icon-btn',
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>'
+      }));
+
+      actions.appendChild(makeIconButton({
+        action: 'delete',
+        index: index,
+        label: 'Eliminar "' + opt + '"',
+        className: 'icon-btn icon-btn--danger',
+        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>'
+      }));
+
+      li.appendChild(num);
+      li.appendChild(color);
+      li.appendChild(text);
+      li.appendChild(actions);
+      optionsList.appendChild(li);
+    });
+  }
+
+  function makeIconButton({ action, index, label, className, svg }) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = className;
+    btn.setAttribute('data-action', action);
+    btn.setAttribute('data-index', String(index));
+    btn.setAttribute('aria-label', label);
+    btn.title = action === 'edit' ? 'Editar' : 'Eliminar';
+    btn.innerHTML = svg;
+    return btn;
+  }
+
+  function updateSpinState() {
+    const canSpin = options.length >= 2 && !isSpinning;
+    spinBtn.disabled = !canSpin;
+    if (options.length < 2) {
+      spinBtn.title = 'Agrega al menos 2 opciones';
+    } else if (isSpinning) {
+      spinBtn.title = 'Girando...';
+    } else {
+      spinBtn.title = 'Girar la ruleta';
+    }
+  }
+
+  // ---------------------------
+  // Wheel drawing
+  // ---------------------------
+  function drawWheel(rotationRad) {
+    const size = canvas.width; // 700
+    const cx = size / 2;
+    const cy = size / 2;
+    const outerR = size / 2 - 8;
+    const rimR = outerR;
+    const wheelR = outerR - 18;
+    const innerR = 78; // hueco central (debajo del botón)
+
+    ctx.clearRect(0, 0, size, size);
+
+    // Fondo general
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Aro exterior
+    ctx.beginPath();
+    ctx.arc(0, 0, rimR, 0, Math.PI * 2);
+    ctx.fillStyle = '#1a1717';
+    ctx.fill();
+
+    // Disco de la ruleta (gira)
+    ctx.save();
+    ctx.rotate(rotationRad);
+
+    const n = options.length;
+
+    if (n === 0) {
+      // Disco vacío
+      drawEmptyWheel(wheelR);
+    } else {
+      const slice = (Math.PI * 2) / n;
+      for (let i = 0; i < n; i++) {
+        const start = -Math.PI / 2 + i * slice;
+        const end = start + slice;
+
+        // Porción
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, wheelR, start, end);
+        ctx.closePath();
+        ctx.fillStyle = SLICE_COLORS[i % SLICE_COLORS.length];
+        ctx.fill();
+
+        // Borde entre porciones
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Texto
+        drawSliceText(options[i], start, end, wheelR, innerR);
+      }
+
+      // Línea sutil en el borde interno de las porciones
+      ctx.beginPath();
+      ctx.arc(0, 0, wheelR, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.restore(); // fin rotación
+
+    // Centro (fijo)
+    drawCenter(innerR);
+
+    // Borde exterior brillante
+    ctx.beginPath();
+    ctx.arc(0, 0, wheelR + 2, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 80, 90, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawEmptyWheel(radius) {
+    const n = 8;
+    const slice = (Math.PI * 2) / n;
+    for (let i = 0; i < n; i++) {
+      const start = -Math.PI / 2 + i * slice;
+      const end = start + slice;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, radius, start, end);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? '#1a1717' : '#231f1f';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Mensaje central
+    ctx.save();
+    ctx.rotate(0);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = '700 22px "DM Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Agrega opciones', 0, -10);
+    ctx.font = '500 14px "DM Sans", sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillText('para empezar', 0, 18);
+    ctx.restore();
+  }
+
+  function drawSliceText(text, start, end, wheelR, innerR) {
+    const mid = start + (end - start) / 2;
+    const sliceAngle = end - start;
+
+    ctx.save();
+    ctx.rotate(mid);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+
+    // Config de texto según cantidad de porciones
+    const maxWidth = wheelR - innerR - 36;
+    let fontSize = 22;
+    if (options.length > 12) fontSize = 14;
+    else if (options.length > 8) fontSize = 16;
+    else if (options.length > 6) fontSize = 18;
+    else if (options.length > 4) fontSize = 20;
+
+    // Si la porción es muy delgada, reducir un poco
+    const arcLen = sliceAngle * (wheelR * 0.62);
+    if (arcLen < 40) fontSize = Math.min(fontSize, 13);
+    if (arcLen < 28) fontSize = Math.min(fontSize, 11);
+
+    ctx.font = '700 ' + fontSize + 'px "DM Sans", sans-serif';
+    ctx.fillStyle = '#f6f2ef';
+
+    const label = truncateToWidth(text, maxWidth, fontSize);
+
+    // Sombra para legibilidad
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 1;
+
+    // Texto en horizontal, apuntando hacia el centro desde el borde derecho
+    // En el ángulo "mid" (que ya incluye el -PI/2 base), dibujamos hacia afuera
+    ctx.fillText(label, wheelR - 22, 0);
+
+    ctx.restore();
+  }
+
+  function truncateToWidth(text, maxWidth, fontSize) {
+    ctx.save();
+    ctx.font = '700 ' + fontSize + 'px "DM Sans", sans-serif';
+    if (ctx.measureText(text).width <= maxWidth) {
+      ctx.restore();
+      return text;
+    }
+    let t = text;
+    while (t.length > 1 && ctx.measureText(t + '…').width > maxWidth) {
+      t = t.slice(0, -1);
+    }
+    ctx.restore();
+    return t.trimEnd() + '…';
+  }
+
+  function drawCenter(innerR) {
+    // Sombra del centro
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR + 8, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
+    ctx.restore();
+
+    // Anillo
+    const grad = ctx.createLinearGradient(0, -innerR, 0, innerR);
+    grad.addColorStop(0, '#3a3333');
+    grad.addColorStop(1, '#100e0e');
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR + 2, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Disco central
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR - 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#151313';
+    ctx.fill();
+
+    // Anillo rojo fino
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR - 4, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(225, 29, 46, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // ---------------------------
+  // Spin logic
+  // ---------------------------
+  function spin() {
+    if (isSpinning) return;
+    if (options.length < 2) {
+      setResult('Agrega al menos <span class="accent">2 opciones</span> para girar.', false);
+      showHint('Necesitas mínimo 2 opciones.', true);
+      optionInput.focus();
+      return;
+    }
+
+    isSpinning = true;
+    updateSpinState();
+    resultCard.classList.remove('is-winner');
+    setResult('Girando...', false);
+
+    const n = options.length;
+    const slice = (Math.PI * 2) / n;
+
+    // Elegimos un ganador al azar
+    const winnerIndex = Math.floor(Math.random() * n);
+
+    // Queremos que el centro de la porción ganadora quede bajo el puntero (arriba, -PI/2).
+    // La porción i (sin rotación extra) tiene su centro en: -PI/2 + i*slice + slice/2
+    // Tras rotar "rotation", su centro está en: rotation + (-PI/2 + i*slice + slice/2)
+    // Queremos que eso = -PI/2 (mod 2PI)  => rotation + i*slice + slice/2 = 0 (mod 2PI)
+    // => rotation_target ≡ -(i*slice + slice/2) (mod 2PI)
+
+    const current = rotation;
+    const currentNorm = mod2pi(current);
+
+    // Un pequeño offset aleatorio dentro de la porción (para que no caiga siempre al centro exacto)
+    const padding = slice * 0.12;
+    const offsetWithin = (Math.random() * (slice - padding * 2)) - (slice / 2 - padding);
+
+    let targetBase = mod2pi(-(winnerIndex * slice + slice / 2) + offsetWithin);
+
+    // Asegurar que gire hacia adelante varias vueltas
+    const extraSpins = 5 + Math.floor(Math.random() * 3); // 5-7 vueltas
+    let delta = targetBase - currentNorm;
+    if (delta < 0) delta += Math.PI * 2;
+    delta += extraSpins * Math.PI * 2;
+
+    const startRotation = current;
+    const endRotation = current + delta;
+    const duration = 4200 + Math.random() * 800; // ms
+    const startTime = performance.now();
+
+    function animate(now) {
+      const elapsed = now - startTime;
+      const t = Math.min(elapsed / duration, 1);
+      const eased = easeOutCubic(t);
+      rotation = startRotation + (endRotation - startRotation) * eased;
+      drawWheel(rotation);
+
+      if (t < 1) {
+        spinAnimId = requestAnimationFrame(animate);
+      } else {
+        rotation = endRotation;
+        drawWheel(rotation);
+        isSpinning = false;
+        updateSpinState();
+        announceWinner(winnerIndex);
+      }
+    }
+
+    spinAnimId = requestAnimationFrame(animate);
+  }
+
+  function announceWinner(index) {
+    const winner = options[index];
+    if (typeof winner !== 'string') {
+      setResult('Listo.', false);
+      return;
+    }
+    // Pequeña pausa dramática mínima ya incluida por la animación
+    resultCard.classList.remove('is-winner');
+    // Forzar reflow para reiniciar animación si cae el mismo resultado
+    void resultCard.offsetWidth;
+    resultCard.classList.add('is-winner');
+    setResult(escapeHtml(winner), true);
+  }
+
+  function setResult(html, isWinner) {
+    // Permitimos HTML controlado solo para acentos que generamos nosotros
+    resultValue.innerHTML = html;
+    if (!isWinner) {
+      resultCard.classList.remove('is-winner');
+    }
+  }
+
+  // ---------------------------
+  // Helpers
+  // ---------------------------
+  function mod2pi(a) {
+    const two = Math.PI * 2;
+    return ((a % two) + two) % two;
+  }
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showHint(msg, isError) {
+    formHint.textContent = msg;
+    formHint.classList.toggle('is-error', !!isError);
+  }
+
+  function clearHint() {
+    formHint.textContent = 'Máximo 60 caracteres.';
+    formHint.classList.remove('is-error');
+  }
+
+  function debounce(fn, ms) {
+    let timer = null;
+    return function (...args) {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => fn.apply(this, args), ms);
+    };
+  }
+
+  // ---------------------------
+  // Arranque
+  // ---------------------------
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+})();
