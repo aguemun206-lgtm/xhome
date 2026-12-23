@@ -85,6 +85,7 @@
     applyHashOptions();
     restoreDraft();
     bindEvents();
+    initTimer();
     initSync();
     render();
     // Redibujar al cambiar tamaño (el canvas es responsive)
@@ -1105,6 +1106,193 @@
     ctx.strokeStyle = 'rgba(225, 29, 46, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+  }
+
+  // ===========================================
+  // Temporizador personalizable
+  // ===========================================
+  const TIMER_KEY = 'xhouse_timer_duration_v1';
+  let timerDuration = 300;   // segundos configurados
+  let timerRemaining = 300;  // segundos restantes
+  let timerRunning = false;
+  let timerEndAt = 0;
+  let timerInterval = null;
+
+  function initTimer() {
+    const card = document.getElementById('timerCard');
+    const toggleBtn = document.getElementById('timerToggleBtn');
+    const resetBtn = document.getElementById('timerResetBtn');
+    const applyBtn = document.getElementById('timerApplyBtn');
+    const minInput = document.getElementById('timerMin');
+    const secInput = document.getElementById('timerSec');
+    if (!card || !toggleBtn || !resetBtn || !applyBtn || !minInput || !secInput) return;
+
+    timerDuration = loadTimerDuration();
+    timerRemaining = timerDuration;
+    syncTimerInputs();
+
+    toggleBtn.addEventListener('click', () => {
+      if (timerRunning) pauseTimer();
+      else startTimer();
+    });
+
+    resetBtn.addEventListener('click', resetTimer);
+
+    applyBtn.addEventListener('click', () => {
+      const min = Math.max(0, Math.min(180, parseInt(minInput.value, 10) || 0));
+      const sec = Math.max(0, Math.min(59, parseInt(secInput.value, 10) || 0));
+      const total = min * 60 + sec;
+      if (total < 1) {
+        minInput.value = '0';
+        secInput.value = '5';
+        setTimerDuration(5);
+        return;
+      }
+      setTimerDuration(total);
+    });
+
+    for (const preset of card.querySelectorAll('.timer-preset')) {
+      preset.addEventListener('click', () => {
+        const minutes = Number(preset.getAttribute('data-minutes')) || 1;
+        setTimerDuration(minutes * 60);
+      });
+    }
+
+    renderTimer();
+  }
+
+  function loadTimerDuration() {
+    try {
+      const stored = parseInt(localStorage.getItem(TIMER_KEY), 10);
+      if (Number.isFinite(stored) && stored >= 1 && stored <= 10800) return stored;
+    } catch (err) {
+      // Ignorar
+    }
+    return 300;
+  }
+
+  function saveTimerDuration() {
+    try {
+      localStorage.setItem(TIMER_KEY, String(timerDuration));
+    } catch (err) {
+      // Ignorar
+    }
+  }
+
+  function syncTimerInputs() {
+    const minInput = document.getElementById('timerMin');
+    const secInput = document.getElementById('timerSec');
+    if (!minInput || !secInput) return;
+    minInput.value = String(Math.floor(timerDuration / 60));
+    secInput.value = String(timerDuration % 60);
+  }
+
+  function setTimerDuration(seconds) {
+    stopTimerInterval();
+    timerDuration = Math.max(1, Math.min(10800, Math.round(seconds)));
+    timerRemaining = timerDuration;
+    saveTimerDuration();
+    syncTimerInputs();
+    renderTimer();
+  }
+
+  function startTimer() {
+    if (timerRemaining <= 0) timerRemaining = timerDuration;
+    timerEndAt = Date.now() + timerRemaining * 1000;
+    timerRunning = true;
+    stopTimerInterval();
+    timerInterval = window.setInterval(tickTimer, 200);
+    renderTimer();
+  }
+
+  function pauseTimer() {
+    timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
+    stopTimerInterval();
+    timerRunning = false;
+    renderTimer();
+  }
+
+  function resetTimer() {
+    stopTimerInterval();
+    timerRunning = false;
+    timerRemaining = timerDuration;
+    renderTimer();
+  }
+
+  function stopTimerInterval() {
+    if (timerInterval !== null) {
+      window.clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  function tickTimer() {
+    timerRemaining = Math.max(0, Math.ceil((timerEndAt - Date.now()) / 1000));
+    if (timerRemaining === 0) {
+      stopTimerInterval();
+      timerRunning = false;
+      renderTimer();
+      beepTimer();
+    } else {
+      renderTimer();
+    }
+  }
+
+  function formatTimer(sec) {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const mm = String(m).padStart(2, '0');
+    const ss = String(s).padStart(2, '0');
+    return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+
+  function renderTimer() {
+    const card = document.getElementById('timerCard');
+    const display = document.getElementById('timerDisplay');
+    const progress = document.getElementById('timerProgress');
+    const toggleBtn = document.getElementById('timerToggleBtn');
+    if (!card || !display || !progress || !toggleBtn) return;
+
+    const finished = timerRemaining === 0;
+    display.textContent = finished ? '¡TIEMPO!' : formatTimer(timerRemaining);
+    progress.style.width = (timerDuration > 0 ? (timerRemaining / timerDuration) * 100 : 0) + '%';
+
+    card.classList.toggle('is-running', timerRunning);
+    card.classList.toggle('is-urgent', timerRunning && timerRemaining > 0 && timerRemaining <= 10);
+    card.classList.toggle('is-finished', finished);
+
+    toggleBtn.textContent = timerRunning ? 'Pausar' : (finished ? 'Reiniciar' : (timerRemaining < timerDuration ? 'Continuar' : 'Iniciar'));
+
+    for (const preset of card.querySelectorAll('.timer-preset')) {
+      const minutes = Number(preset.getAttribute('data-minutes'));
+      preset.classList.toggle('is-active', timerDuration === minutes * 60);
+    }
+  }
+
+  function beepTimer() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctxAudio = new AudioCtx();
+      for (let i = 0; i < 3; i++) {
+        const osc = ctxAudio.createOscillator();
+        const gain = ctxAudio.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 720;
+        const t = ctxAudio.currentTime + i * 0.28;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(ctxAudio.destination);
+        osc.start(t);
+        osc.stop(t + 0.2);
+      }
+      window.setTimeout(() => ctxAudio.close(), 1200);
+    } catch (err) {
+      // Audio bloqueado: ignorar
+    }
   }
 
   // ---------------------------

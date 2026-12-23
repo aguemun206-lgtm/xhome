@@ -119,6 +119,38 @@
             </button>
           </div>
         </div>
+
+        <section class="timer-card" id="timerCard" aria-labelledby="timer-heading">
+          <div class="timer-top">
+            <p class="panel-eyebrow" id="timer-heading">Temporizador</p>
+            <div class="timer-presets" role="group" aria-label="Duraciones rápidas">
+              <button class="timer-preset" type="button" data-minutes="1">1 min</button>
+              <button class="timer-preset" type="button" data-minutes="3">3 min</button>
+              <button class="timer-preset" type="button" data-minutes="5">5 min</button>
+              <button class="timer-preset" type="button" data-minutes="10">10 min</button>
+            </div>
+          </div>
+
+          <div class="timer-main">
+            <div class="timer-display" id="timerDisplay" role="timer" aria-live="off">05:00</div>
+            <div class="timer-actions">
+              <button class="btn-result btn-result--discard timer-toggle" id="timerToggleBtn" type="button">Iniciar</button>
+              <button class="btn-result btn-result--restart" id="timerResetBtn" type="button">Reiniciar</button>
+            </div>
+          </div>
+
+          <div class="timer-progress" aria-hidden="true">
+            <div class="timer-progress__bar" id="timerProgress"></div>
+          </div>
+
+          <div class="timer-custom">
+            <label for="timerMin">Minutos</label>
+            <input id="timerMin" class="timer-input" type="number" min="0" max="180" value="5" inputmode="numeric">
+            <label for="timerSec">Segundos</label>
+            <input id="timerSec" class="timer-input" type="number" min="0" max="59" value="0" inputmode="numeric">
+            <button class="btn-ghost timer-apply" id="timerApplyBtn" type="button">Aplicar</button>
+          </div>
+        </section>
       </section>
 
       <section class="options-panel" aria-labelledby="options-heading">

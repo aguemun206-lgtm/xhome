@@ -1735,3 +1735,210 @@ body {
     width: 100%;
   }
 }
+
+/* ===========================================
+   Temporizador personalizable
+   =========================================== */
+.timer-card {
+  margin-top: 20px;
+  padding: 20px 22px;
+  background: linear-gradient(150deg, #1b1314 0%, #120f0f 100%);
+  border: 1px solid #3a2a2c;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.03), 0 10px 30px rgba(0,0,0,0.3);
+  position: relative;
+  overflow: hidden;
+}
+.timer-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--red) 0%, transparent 80%);
+  opacity: 0.7;
+}
+.timer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.timer-top .panel-eyebrow {
+  margin-bottom: 0;
+}
+.timer-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.timer-preset {
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #c9b6b8;
+  background: #1a1414;
+  border: 1px solid #3c2c2e;
+  border-radius: 999px;
+  transition: color var(--transition), background-color var(--transition), border-color var(--transition);
+  white-space: nowrap;
+}
+.timer-preset:hover {
+  color: #fff;
+  border-color: #8a3840;
+  background: rgba(225, 29, 46, 0.15);
+}
+.timer-preset.is-active {
+  color: #fff;
+  background: linear-gradient(180deg, #e82a3c 0%, #b81323 100%);
+  border-color: #ff5b6a;
+  box-shadow: 0 0 14px rgba(225, 29, 46, 0.3);
+}
+.timer-preset:focus-visible,
+.timer-input:focus-visible,
+.timer-toggle:focus-visible,
+.timer-reset:focus-visible,
+.timer-apply:focus-visible {
+  outline: 2px solid #ff6a76;
+  outline-offset: 2px;
+}
+
+.timer-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.timer-display {
+  font-family: 'Bebas Neue', Impact, sans-serif;
+  font-size: clamp(46px, 8vw, 68px);
+  line-height: 0.95;
+  letter-spacing: 0.06em;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 26px rgba(225, 29, 46, 0.35);
+  transition: color 0.2s ease, text-shadow 0.2s ease;
+}
+.timer-card.is-running .timer-display {
+  color: #ffe8ea;
+  text-shadow: 0 0 32px rgba(255, 45, 66, 0.55);
+}
+.timer-card.is-urgent .timer-display {
+  color: #ff5b6a;
+  animation: timerUrgent 0.8s ease-in-out infinite;
+}
+@keyframes timerUrgent {
+  0%, 100% { opacity: 1; text-shadow: 0 0 24px rgba(255, 45, 66, 0.6); }
+  50% { opacity: 0.55; text-shadow: 0 0 8px rgba(255, 45, 66, 0.3); }
+}
+.timer-card.is-finished {
+  border-color: #ff5b6a;
+  box-shadow: 0 0 40px rgba(225, 29, 46, 0.35), inset 0 0 30px rgba(225, 29, 46, 0.1);
+}
+.timer-card.is-finished .timer-display {
+  color: #ff5b6a;
+}
+.timer-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.timer-toggle,
+#timerResetBtn {
+  padding: 10px 16px;
+  font-size: 13px;
+}
+
+.timer-progress {
+  height: 5px;
+  width: 100%;
+  background: #241a1b;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.timer-progress__bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #8e0e1a 0%, #ff3b4d 100%);
+  box-shadow: 0 0 12px rgba(255, 45, 66, 0.6);
+  border-radius: 999px;
+  transition: width 0.25s linear;
+}
+
+.timer-custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: #a89d9b;
+}
+.timer-input {
+  width: 68px;
+  padding: 7px 9px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #f6f2ef;
+  background: #0e0c0c;
+  border: 1px solid #3c2c2e;
+  border-radius: 5px;
+  text-align: center;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.timer-input::-webkit-inner-spin-button,
+.timer-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.timer-input:focus {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgba(225, 29, 46, 0.12);
+}
+.timer-apply {
+  margin-left: auto;
+  padding: 8px 14px;
+  font-size: 12px;
+  border-color: rgba(225, 29, 46, 0.4);
+  color: #ffd4d8;
+  background: rgba(225, 29, 46, 0.1);
+}
+.timer-apply:hover {
+  color: #fff;
+  border-color: var(--red-bright);
+  background: rgba(225, 29, 46, 0.2);
+}
+
+@media (max-width: 520px) {
+  .timer-card {
+    padding: 16px;
+  }
+  .timer-top .panel-eyebrow {
+    width: 100%;
+  }
+  .timer-main {
+    justify-content: center;
+    text-align: center;
+  }
+  .timer-actions {
+    width: 100%;
+  }
+  .timer-toggle,
+  #timerResetBtn {
+    flex: 1;
+  }
+  .timer-custom {
+    justify-content: center;
+  }
+  .timer-apply {
+    margin-left: 0;
+    width: 100%;
+  }
+}

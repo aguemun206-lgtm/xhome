@@ -11,7 +11,8 @@ Luego agrega, edita o elimina tus propias opciones y pulsa **GIRAR**.
 
 - Ruleta animada con selección al azar.
 - Lista de opciones editable (hasta 200 opciones, 120 caracteres c/u). Permite pegar varias de una vez, una por línea.
-- Las opciones se guardan automáticamente en `localStorage` del navegador (solo en este dispositivo).
+- Temporizador personalizable (presets 1/3/5/10 min o minutos y segundos a medida), con barra de progreso y aviso sonoro al terminar.
+- Las opciones y la duración del temporizador se guardan automáticamente en `localStorage` del navegador (solo en este dispositivo).
 - Pantalla de contraseña básica en el lado del cliente.
 
 ## Sincronización entre dispositivos
