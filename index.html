@@ -93,8 +93,31 @@
         </div>
 
         <div class="result-card" id="resultCard" aria-live="polite">
-          <p class="result-label">Resultado</p>
+          <div class="result-head">
+            <p class="result-label">Resultado</p>
+            <p class="result-round" id="resultRound" hidden></p>
+          </div>
           <p class="result-value" id="resultValue">Pulsa <span class="accent">GIRAR</span> para empezar</p>
+
+          <div class="winner-tile" id="winnerTile" hidden>
+            <div class="winner-tile__corner winner-tile__corner--tl" aria-hidden="true"></div>
+            <div class="winner-tile__corner winner-tile__corner--tr" aria-hidden="true"></div>
+            <div class="winner-tile__corner winner-tile__corner--bl" aria-hidden="true"></div>
+            <div class="winner-tile__corner winner-tile__corner--br" aria-hidden="true"></div>
+            <span class="winner-tile__tag">★ GANADORA ★</span>
+            <p class="winner-tile__text" id="winnerTileText"></p>
+          </div>
+
+          <div class="result-actions" id="resultActions" hidden>
+            <button class="btn-result btn-result--discard" id="discardWinnerBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              <span>Descartar ganadora</span>
+            </button>
+            <button class="btn-result btn-result--restart" id="restartBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Empezar de nuevo</span>
+            </button>
+          </div>
         </div>
       </section>
 

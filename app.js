@@ -49,6 +49,11 @@
   let isSyncing = false;
   let pushTimer = null;
 
+  // Ronda / ganadora
+  let lastWinnerIndex = null;
+  let discardedThisRound = [];
+  let roundNumber = 1;
+
   // ---------------------------
   // DOM
   // ---------------------------
@@ -57,6 +62,12 @@
   const spinBtn = document.getElementById('spinBtn');
   const resultValue = document.getElementById('resultValue');
   const resultCard = document.getElementById('resultCard');
+  const winnerTile = document.getElementById('winnerTile');
+  const winnerTileText = document.getElementById('winnerTileText');
+  const resultActions = document.getElementById('resultActions');
+  const resultRound = document.getElementById('resultRound');
+  const discardWinnerBtn = document.getElementById('discardWinnerBtn');
+  const restartBtn = document.getElementById('restartBtn');
   const addForm = document.getElementById('addForm');
   const optionInput = document.getElementById('optionInput');
   const optionsList = document.getElementById('optionsList');
@@ -147,6 +158,8 @@
       const ok = window.confirm('¿Restaurar las opciones de ejemplo? Se reemplazará tu lista actual.');
       if (!ok) return;
       options = DEFAULT_OPTIONS.slice();
+      discardedThisRound = [];
+      lastWinnerIndex = null;
       saveOptions();
       setResult('Lista restaurada. Pulsa <span class="accent">GIRAR</span>.', false);
       render();
@@ -218,10 +231,63 @@
         const ok = window.confirm('¿Descartar todas las opciones de la lista?');
         if (!ok) return;
         options = [];
+        discardedThisRound = [];
+        lastWinnerIndex = null;
         saveOptions();
         setResult('Lista descartada. <span class="accent">Agrega opciones</span> para girar.', false);
         render();
       });
+    }
+
+    if (discardWinnerBtn) {
+      discardWinnerBtn.addEventListener('click', discardWinner);
+    }
+    if (restartBtn) {
+      restartBtn.addEventListener('click', restartRound);
+    }
+  }
+
+  function discardWinner() {
+    if (isSpinning || lastWinnerIndex === null) return;
+    const index = lastWinnerIndex;
+    const value = options[index];
+    if (typeof value === 'string') {
+      discardedThisRound.push({ index: index, value: value });
+      removeOption(index);
+    }
+    lastWinnerIndex = null;
+    setResult('Ganadora <span class="accent">descartada</span>. Pulsa GIRAR para seguir.', false);
+    updateRoundLabel();
+  }
+
+  function restartRound() {
+    if (isSpinning) return;
+    // Recupera las ganadoras descartadas en esta ronda
+    if (discardedThisRound.length > 0) {
+      const sorted = discardedThisRound.slice().sort((a, b) => a.index - b.index);
+      for (const item of sorted) {
+        const exists = options.some((o) => o.toLowerCase() === item.value.toLowerCase());
+        if (!exists) {
+          options.splice(Math.min(item.index, options.length), 0, item.value);
+        }
+      }
+      discardedThisRound = [];
+      saveOptions();
+      render();
+    }
+    lastWinnerIndex = null;
+    roundNumber++;
+    setResult('Ronda reiniciada. Pulsa <span class="accent">GIRAR</span> para empezar', false);
+    updateRoundLabel();
+  }
+
+  function updateRoundLabel() {
+    if (!resultRound) return;
+    if (discardedThisRound.length > 0) {
+      resultRound.textContent = 'Ronda ' + roundNumber + ' · ' + discardedThisRound.length + ' descartada(s)';
+      resultRound.hidden = false;
+    } else {
+      resultRound.hidden = true;
     }
   }
 
@@ -1117,20 +1183,37 @@
       setResult('Listo.', false);
       return;
     }
-    // Pequeña pausa dramática mínima ya incluida por la animación
+    lastWinnerIndex = index;
+
+    // Forzar reflow para reiniciar animaciones aunque caiga la misma opción
     resultCard.classList.remove('is-winner');
-    // Forzar reflow para reiniciar animación si cae el mismo resultado
     void resultCard.offsetWidth;
     resultCard.classList.add('is-winner');
-    setResult(escapeHtml(winner), true);
+
+    if (winnerTile && winnerTileText) {
+      winnerTileText.textContent = winner;
+      winnerTile.hidden = false;
+      // Reiniciar animación del cuadrado
+      winnerTile.style.animation = 'none';
+      void winnerTile.offsetWidth;
+      winnerTile.style.animation = '';
+    }
+    if (resultValue) resultValue.hidden = true;
+    if (resultActions) resultActions.hidden = false;
+    updateRoundLabel();
   }
 
   function setResult(html, isWinner) {
     // Permitimos HTML controlado solo para acentos que generamos nosotros
     resultValue.innerHTML = html;
+    resultValue.hidden = false;
+    if (winnerTile) winnerTile.hidden = true;
+    if (resultActions) resultActions.hidden = true;
     if (!isWinner) {
       resultCard.classList.remove('is-winner');
+      lastWinnerIndex = null;
     }
+    updateRoundLabel();
   }
 
   // ---------------------------
