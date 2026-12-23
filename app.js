@@ -11,6 +11,8 @@
   // Config
   // ---------------------------
   const STORAGE_KEY = 'xhouse_ruleta_options_v1';
+  const MAX_OPTIONS = 200;
+  const MAX_OPTION_LENGTH = 120;
   const DEFAULT_OPTIONS = [
     'Opción 1',
     'Opción 2',
@@ -118,6 +120,13 @@
       addOption(optionInput.value);
     });
 
+    optionInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        addForm.requestSubmit();
+      }
+    });
+
     optionInput.addEventListener('input', () => {
       clearHint();
     });
@@ -179,7 +188,7 @@
       const cleaned = parsed
         .map((x) => (typeof x === 'string' ? x.trim() : ''))
         .filter((x) => x.length > 0)
-        .slice(0, 50);
+        .slice(0, MAX_OPTIONS);
       return cleaned.length > 0 ? cleaned : DEFAULT_OPTIONS.slice();
     } catch (err) {
       return DEFAULT_OPTIONS.slice();
@@ -198,28 +207,53 @@
   // Opciones CRUD
   // ---------------------------
   function addOption(rawValue) {
-    const value = normalizeOption(rawValue);
-    if (!value) {
+    // Permite pegar varias opciones, una por línea
+    const lines = String(rawValue || '').split(/\r?\n/);
+    const candidates = lines.map(normalizeOption).filter((x) => x.length > 0);
+
+    if (candidates.length === 0) {
       showHint('Escribe una opción antes de agregar.', true);
       optionInput.focus();
       return;
     }
-    if (value.length > 60) {
-      showHint('La opción es muy larga (máximo 60 caracteres).', true);
+
+    let added = 0;
+    let duplicates = 0;
+    let tooLong = 0;
+    let limitReached = false;
+
+    for (const value of candidates) {
+      if (options.length >= MAX_OPTIONS) {
+        limitReached = true;
+        break;
+      }
+      if (value.length > MAX_OPTION_LENGTH) {
+        tooLong++;
+        continue;
+      }
+      const exists = options.some((o) => o.toLowerCase() === value.toLowerCase());
+      if (exists) {
+        duplicates++;
+        continue;
+      }
+      options.push(value);
+      added++;
+    }
+
+    if (added === 0) {
+      if (limitReached) showHint('Llegaste al máximo de ' + MAX_OPTIONS + ' opciones.', true);
+      else if (tooLong > 0) showHint('Una opción supera los ' + MAX_OPTION_LENGTH + ' caracteres.', true);
+      else if (duplicates > 0) showHint('Esa opción ya existe.', true);
+      else showHint('No se pudo agregar la opción.', true);
       return;
     }
-    if (options.length >= 50) {
-      showHint('Llegaste al máximo de 50 opciones.', true);
-      return;
-    }
-    const exists = options.some((o) => o.toLowerCase() === value.toLowerCase());
-    if (exists) {
-      showHint('Esa opción ya existe.', true);
-      return;
-    }
-    options.push(value);
+
     optionInput.value = '';
-    clearHint();
+    const parts = ['Se ' + (added === 1 ? 'agregó 1 opción' : 'agregaron ' + added + ' opciones') + '.'];
+    if (duplicates > 0) parts.push(duplicates + ' duplicada(s) omitida(s).');
+    if (tooLong > 0) parts.push(tooLong + ' demasiado larga(s).');
+    if (limitReached) parts.push('Máximo ' + MAX_OPTIONS + ' opciones alcanzado.');
+    showHint(parts.join(' '), duplicates > 0 || tooLong > 0 || limitReached);
     saveOptions();
     render();
     // Scroll al final de la lista
@@ -280,6 +314,12 @@
     if (duplicate) {
       el.textContent = original;
       showHint('Ya existe otra opción con ese nombre.', true);
+      return;
+    }
+
+    if (value.length > MAX_OPTION_LENGTH) {
+      el.textContent = original;
+      showHint('La opción supera los ' + MAX_OPTION_LENGTH + ' caracteres.', true);
       return;
     }
 
@@ -514,7 +554,11 @@
     // Config de texto según cantidad de porciones
     const maxWidth = wheelR - innerR - 36;
     let fontSize = 22;
-    if (options.length > 12) fontSize = 14;
+    if (options.length > 60) fontSize = 9;
+    else if (options.length > 36) fontSize = 10;
+    else if (options.length > 24) fontSize = 11;
+    else if (options.length > 16) fontSize = 12;
+    else if (options.length > 12) fontSize = 14;
     else if (options.length > 8) fontSize = 16;
     else if (options.length > 6) fontSize = 18;
     else if (options.length > 4) fontSize = 20;
@@ -523,6 +567,13 @@
     const arcLen = sliceAngle * (wheelR * 0.62);
     if (arcLen < 40) fontSize = Math.min(fontSize, 13);
     if (arcLen < 28) fontSize = Math.min(fontSize, 11);
+    if (arcLen < 18) fontSize = Math.min(fontSize, 9);
+
+    // Con muchísimas porciones, omitir texto para evitar solapamientos
+    if (arcLen < 11) {
+      ctx.restore();
+      return;
+    }
 
     ctx.font = '700 ' + fontSize + 'px "DM Sans", sans-serif';
     ctx.fillStyle = '#f6f2ef';
@@ -708,7 +759,7 @@
   }
 
   function clearHint() {
-    formHint.textContent = 'Máximo 60 caracteres.';
+    formHint.textContent = 'Hasta 200 opciones · 120 caracteres c/u · Enter para agregar, Mayús+Enter para salto de línea.';
     formHint.classList.remove('is-error');
   }
 

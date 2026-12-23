@@ -112,15 +112,15 @@
         </div>
 
         <form id="addForm" class="add-form" autocomplete="off">
-          <label class="field-label" for="optionInput">Nueva opción</label>
+          <label class="field-label" for="optionInput">Nueva opción (o varias, una por línea)</label>
           <div class="add-row">
-            <input id="optionInput" class="text-input" type="text" maxlength="60" placeholder="Escribe una opción..." spellcheck="false">
+            <textarea id="optionInput" class="text-input option-input" rows="2" placeholder="Escribe una opción o pega varias líneas..." spellcheck="false"></textarea>
             <button class="btn-add" type="submit" aria-label="Agregar opción">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
               <span>Agregar</span>
             </button>
           </div>
-          <p class="form-hint" id="formHint">Máximo 60 caracteres.</p>
+          <p class="form-hint" id="formHint">Hasta 200 opciones · 120 caracteres c/u · Enter para agregar, Mayús+Enter para salto de línea.</p>
         </form>
 
         <div class="options-list-wrap">

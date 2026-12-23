@@ -575,6 +575,12 @@ p, h1, h2, h3, h4, h5, h6 {
   background: #0c0c0c;
 }
 
+.option-input {
+  resize: vertical;
+  min-height: 64px;
+  line-height: 1.5;
+}
+
 .btn-add {
   display: inline-flex;
   align-items: center;

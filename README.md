@@ -10,7 +10,7 @@ Luego agrega, edita o elimina tus propias opciones y pulsa **GIRAR**.
 ## Características
 
 - Ruleta animada con selección al azar.
-- Lista de opciones editable (máx. 50 opciones, 60 caracteres c/u).
+- Lista de opciones editable (hasta 200 opciones, 120 caracteres c/u). Permite pegar varias de una vez, una por línea.
 - Las opciones se guardan automáticamente en `localStorage` del navegador (solo en este dispositivo).
 - Pantalla de contraseña básica en el lado del cliente.
 
