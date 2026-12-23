@@ -210,6 +210,19 @@
     if (copyLinkBtn) {
       copyLinkBtn.addEventListener('click', copyShareLink);
     }
+
+    const discardAllBtn = document.getElementById('discardAllBtn');
+    if (discardAllBtn) {
+      discardAllBtn.addEventListener('click', () => {
+        if (isSpinning || options.length === 0) return;
+        const ok = window.confirm('¿Descartar todas las opciones de la lista?');
+        if (!ok) return;
+        options = [];
+        saveOptions();
+        setResult('Lista descartada. <span class="accent">Agrega opciones</span> para girar.', false);
+        render();
+      });
+    }
   }
 
   // ---------------------------
@@ -728,6 +741,10 @@
     const label = n === 1 ? '1 opción' : n + ' opciones';
     optionCountLabel.textContent = label;
     optionsListCount.textContent = String(n);
+    const discardAllBtn = document.getElementById('discardAllBtn');
+    if (discardAllBtn) {
+      discardAllBtn.disabled = n === 0 || isSpinning;
+    }
   }
 
   function renderList() {
@@ -770,13 +787,7 @@
         svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>'
       }));
 
-      actions.appendChild(makeIconButton({
-        action: 'delete',
-        index: index,
-        label: 'Eliminar "' + opt + '"',
-        className: 'icon-btn icon-btn--danger',
-        svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>'
-      }));
+      actions.appendChild(makeDiscardButton(index, opt));
 
       li.appendChild(num);
       li.appendChild(color);
@@ -793,8 +804,20 @@
     btn.setAttribute('data-action', action);
     btn.setAttribute('data-index', String(index));
     btn.setAttribute('aria-label', label);
-    btn.title = action === 'edit' ? 'Editar' : 'Eliminar';
+    btn.title = 'Editar';
     btn.innerHTML = svg;
+    return btn;
+  }
+
+  function makeDiscardButton(index, opt) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-discard';
+    btn.setAttribute('data-action', 'delete');
+    btn.setAttribute('data-index', String(index));
+    btn.setAttribute('aria-label', 'Descartar "' + opt + '" de la lista');
+    btn.title = 'Descartar de la lista';
+    btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span>Descartar</span>';
     return btn;
   }
 
