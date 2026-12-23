@@ -137,9 +137,35 @@
           </p>
         </div>
 
+        <details class="sync-box" id="syncBox">
+          <summary class="sync-summary">
+            <span class="sync-summary__icon" aria-hidden="true">⇄</span>
+            <span>Sincronizar entre móvil y PC</span>
+            <span class="sync-status" id="syncStatus" data-state="local">Solo local</span>
+          </summary>
+          <div class="sync-body">
+            <p class="sync-desc">Conecta un token de GitHub de <strong>uso exclusivo para este repo</strong> y tus opciones se guardarán en <code>options.json</code>, disponibles en cualquier dispositivo con este enlace.</p>
+            <ol class="sync-steps">
+              <li>Crea un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">fine-grained token</a>: Repository access → <strong>solo <code>xhome</code></strong> · Permissions → <strong>Contents: Read and write</strong>.</li>
+              <li>Pega el token aquí (se guarda solo en este navegador) y pulsa <strong>Conectar</strong>.</li>
+              <li>Repite la conexión una vez en cada dispositivo donde quieras sincronizar.</li>
+            </ol>
+            <form id="syncForm" class="sync-form" autocomplete="off">
+              <input id="syncTokenInput" class="text-input sync-input" type="password" placeholder="github_pat_..." spellcheck="false" aria-label="Token de GitHub">
+              <button class="btn-ghost sync-connect" type="submit">Conectar</button>
+              <button class="btn-ghost sync-disconnect" id="syncDisconnectBtn" type="button" hidden>Desconectar</button>
+            </form>
+            <p class="sync-feedback" id="syncFeedback" role="status" aria-live="polite"></p>
+            <div class="sync-share">
+              <span>¿Sin token? Comparte tus opciones por enlace:</span>
+              <button class="btn-ghost" id="copyLinkBtn" type="button">Copiar enlace con mis opciones</button>
+            </div>
+          </div>
+        </details>
+
         <p class="privacy-note">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px; flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span>Tus opciones se guardan solo en este navegador. Nada se envía a ningún servidor.</span>
+          <span>Sin conectar, tus opciones se guardan solo en este navegador. Con token, se sincronizan vía <code>options.json</code> de tu repo; el token nunca se sube al repositorio.</span>
         </p>
       </section>
     </main>

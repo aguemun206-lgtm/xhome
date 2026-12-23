@@ -42,6 +42,12 @@
   let isSpinning = false;
   let spinAnimId = null;
 
+  // Sync (GitHub)
+  let syncToken = '';
+  let remoteSha = null;
+  let isSyncing = false;
+  let pushTimer = null;
+
   // ---------------------------
   // DOM
   // ---------------------------
@@ -64,7 +70,9 @@
   // ---------------------------
   function init() {
     initLock();
+    applyHashOptions();
     bindEvents();
+    initSync();
     render();
     // Redibujar al cambiar tamaño (el canvas es responsive)
     window.addEventListener('resize', debounce(() => {
@@ -174,6 +182,31 @@
       if (!el) return;
       commitEdit(el);
     });
+
+    // Sincronización
+    const syncForm = document.getElementById('syncForm');
+    const syncTokenInput = document.getElementById('syncTokenInput');
+    const syncDisconnectBtn = document.getElementById('syncDisconnectBtn');
+    const copyLinkBtn = document.getElementById('copyLinkBtn');
+
+    if (syncForm && syncTokenInput) {
+      syncForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const token = normalizeOption(syncTokenInput.value);
+        if (!token) {
+          setSyncFeedback('Pega un token antes de conectar.', true);
+          syncTokenInput.focus();
+          return;
+        }
+        connectSync(token);
+      });
+    }
+    if (syncDisconnectBtn) {
+      syncDisconnectBtn.addEventListener('click', disconnectSync);
+    }
+    if (copyLinkBtn) {
+      copyLinkBtn.addEventListener('click', copyShareLink);
+    }
   }
 
   // ---------------------------
@@ -201,6 +234,313 @@
     } catch (err) {
       // Ignorar (modo privado, etc.)
     }
+    scheduleRemotePush();
+  }
+
+  // ===========================================
+  // Sincronización vía GitHub (options.json)
+  // ===========================================
+  const SYNC_OWNER = 'aguemun206-lgtm';
+  const SYNC_REPO = 'xhome';
+  const SYNC_PATH = 'options.json';
+  const SYNC_BRANCH = 'main';
+  const SYNC_TOKEN_KEY = 'xhouse_sync_token_v1';
+  const SYNC_API = 'https://api.github.com/repos/' + SYNC_OWNER + '/' + SYNC_REPO + '/contents/' + SYNC_PATH;
+
+  function setSyncStatus(state, text) {
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+    el.setAttribute('data-state', state);
+    el.textContent = text;
+  }
+
+  function setSyncFeedback(text, isError) {
+    const el = document.getElementById('syncFeedback');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('is-error', !!isError);
+  }
+
+  function updateSyncUI() {
+    const input = document.getElementById('syncTokenInput');
+    const disconnectBtn = document.getElementById('syncDisconnectBtn');
+    if (input) input.value = syncToken;
+    if (disconnectBtn) disconnectBtn.hidden = !syncToken;
+    if (!syncToken) {
+      setSyncStatus('local', 'Solo local');
+    }
+  }
+
+  function initSync() {
+    let stored = '';
+    try {
+      stored = localStorage.getItem(SYNC_TOKEN_KEY) || '';
+    } catch (err) {
+      stored = '';
+    }
+    updateSyncUI();
+    if (stored) {
+      connectSync(stored, true);
+    }
+  }
+
+  async function connectSync(token, isAuto) {
+    syncToken = token;
+    remoteSha = null;
+    try {
+      localStorage.setItem(SYNC_TOKEN_KEY, token);
+    } catch (err) {
+      // Ignorar
+    }
+    updateSyncUI();
+    setSyncStatus('syncing', 'Conectando...');
+    setSyncFeedback('Comprobando acceso al repositorio...', false);
+
+    const ok = await loadRemoteOptions();
+    if (ok) {
+      setSyncStatus('ok', 'Sincronizado');
+      setSyncFeedback('Conectado. Tus opciones se guardan en options.json y se cargan en cualquier dispositivo con este enlace.', false);
+      if (!isAuto) {
+        const input = document.getElementById('syncTokenInput');
+        if (input) input.value = '';
+      }
+    } else {
+      syncToken = '';
+      try {
+        localStorage.removeItem(SYNC_TOKEN_KEY);
+      } catch (err) {
+        // Ignorar
+      }
+      updateSyncUI();
+      setSyncStatus('error', 'Error');
+      if (!isAuto) {
+        const input = document.getElementById('syncTokenInput');
+        if (input) input.focus();
+      }
+    }
+  }
+
+  function disconnectSync() {
+    syncToken = '';
+    remoteSha = null;
+    if (pushTimer) {
+      window.clearTimeout(pushTimer);
+      pushTimer = null;
+    }
+    try {
+      localStorage.removeItem(SYNC_TOKEN_KEY);
+    } catch (err) {
+      // Ignorar
+    }
+    updateSyncUI();
+    setSyncFeedback('Desconectado. Ahora solo se guarda en este navegador.', false);
+  }
+
+  function syncHeaders() {
+    return {
+      'Authorization': 'Bearer ' + syncToken,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+  }
+
+  function githubFetch(url, options) {
+    const opts = Object.assign({}, options || {});
+    opts.headers = Object.assign(syncHeaders(), opts.headers || {});
+    return fetch(url, opts);
+  }
+
+  async function loadRemoteOptions() {
+    if (!syncToken) return false;
+    isSyncing = true;
+    try {
+      const res = await githubFetch(SYNC_API + '?ref=' + encodeURIComponent(SYNC_BRANCH) + '&t=' + Date.now(), { method: 'GET' });
+      if (!res.ok) {
+        setSyncFeedback('No se pudo leer options.json (HTTP ' + res.status + '). Revisa el token y sus permisos (Contents: Read and write).', true);
+        return false;
+      }
+      const data = await res.json();
+      if (!data || typeof data.content !== 'string') {
+        setSyncFeedback('options.json no contiene datos válidos.', true);
+        return false;
+      }
+      remoteSha = data.sha || null;
+      let parsed;
+      try {
+        parsed = JSON.parse(fromBase64Utf8(data.content));
+      } catch (err) {
+        setSyncFeedback('options.json tiene un formato inválido.', true);
+        return false;
+      }
+      if (!Array.isArray(parsed)) {
+        setSyncFeedback('options.json debe ser una lista.', true);
+        return false;
+      }
+      const cleaned = parsed
+        .map((x) => (typeof x === 'string' ? normalizeOption(x) : ''))
+        .filter((x) => x.length > 0 && x.length <= MAX_OPTION_LENGTH)
+        .slice(0, MAX_OPTIONS);
+      if (cleaned.length > 0) {
+        options = cleaned;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(options));
+        } catch (err) {
+          // Ignorar
+        }
+      }
+      render();
+      return true;
+    } catch (err) {
+      setSyncFeedback('Error de red al conectar con GitHub: ' + (err && err.message ? err.message : 'desconocido'), true);
+      return false;
+    } finally {
+      isSyncing = false;
+    }
+  }
+
+  function scheduleRemotePush() {
+    if (!syncToken || isSyncing) return;
+    if (pushTimer) window.clearTimeout(pushTimer);
+    pushTimer = window.setTimeout(() => {
+      pushTimer = null;
+      pushRemoteOptions();
+    }, 900);
+  }
+
+  async function pushRemoteOptions() {
+    if (!syncToken) return;
+    isSyncing = true;
+    setSyncStatus('syncing', 'Guardando...');
+    const payload = toBase64Utf8(JSON.stringify(options, null, 2));
+    try {
+      // Si no tenemos SHA, lo consultamos antes
+      if (!remoteSha) {
+        const getRes = await githubFetch(SYNC_API + '?ref=' + encodeURIComponent(SYNC_BRANCH), { method: 'GET' });
+        if (getRes.ok) {
+          const getData = await getRes.json();
+          remoteSha = getData.sha || null;
+        }
+      }
+      const body = {
+        message: 'Update options from XHouse',
+        content: payload,
+        branch: SYNC_BRANCH
+      };
+      if (remoteSha) body.sha = remoteSha;
+
+      let res = await githubFetch(SYNC_API, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (res.status === 409 && !body.sha) {
+        // Conflicto: reintentar con SHA actual
+        const getRes = await githubFetch(SYNC_API + '?ref=' + encodeURIComponent(SYNC_BRANCH), { method: 'GET' });
+        if (getRes.ok) {
+          const getData = await getRes.json();
+          body.sha = getData.sha;
+          res = await githubFetch(SYNC_API, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+        }
+      }
+
+      if (!res.ok) {
+        let detail = '';
+        try {
+          const errData = await res.json();
+          detail = errData && errData.message ? ' ' + errData.message : '';
+        } catch (e) {
+          // Ignorar
+        }
+        setSyncStatus('error', 'Error');
+        setSyncFeedback('No se pudo guardar en GitHub (HTTP ' + res.status + ').' + detail, true);
+        return;
+      }
+      const data = await res.json();
+      remoteSha = data.content && data.content.sha ? data.content.sha : null;
+      setSyncStatus('ok', 'Sincronizado');
+      setSyncFeedback('Guardado en options.json (' + new Date().toLocaleTimeString() + ').', false);
+    } catch (err) {
+      setSyncStatus('error', 'Error');
+      setSyncFeedback('Error de red al guardar: ' + (err && err.message ? err.message : 'desconocido'), true);
+    } finally {
+      isSyncing = false;
+    }
+  }
+
+  // Enlace portátil con las opciones codificadas en el hash
+  function applyHashOptions() {
+    try {
+      const hash = window.location.hash || '';
+      const match = hash.match(/[#&]o=([A-Za-z0-9_-]+)/);
+      if (!match) return;
+      const parsed = JSON.parse(fromBase64Url(match[1]));
+      if (!Array.isArray(parsed)) return;
+      const cleaned = parsed
+        .map((x) => (typeof x === 'string' ? normalizeOption(x) : ''))
+        .filter((x) => x.length > 0 && x.length <= MAX_OPTION_LENGTH)
+        .slice(0, MAX_OPTIONS);
+      if (cleaned.length > 0) {
+        options = cleaned;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(options));
+        } catch (err) {
+          // Ignorar
+        }
+      }
+    } catch (err) {
+      // Hash inválido: ignorar
+    }
+  }
+
+  async function copyShareLink() {
+    const url = window.location.href.split('#')[0] + '#o=' + toBase64Url(JSON.stringify(options));
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setSyncFeedback('Enlace copiado. Ábrelo en tu otro dispositivo para cargar estas opciones.', false);
+    } catch (err) {
+      setSyncFeedback('No se pudo copiar automáticamente. Copia la URL de la barra del navegador.', true);
+      window.prompt('Copia este enlace:', url);
+    }
+  }
+
+  function toBase64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+
+  function fromBase64Utf8(b64) {
+    const binary = atob(String(b64).replace(/\s/g, ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function toBase64Url(str) {
+    return toBase64Utf8(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function fromBase64Url(str) {
+    let b64 = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    return fromBase64Utf8(b64);
   }
 
   // ---------------------------
