@@ -14,7 +14,17 @@ Luego agrega, edita o elimina tus propias opciones y pulsa **GIRAR**.
 - Las opciones se guardan automáticamente en `localStorage` del navegador (solo en este dispositivo).
 - Pantalla de contraseña básica en el lado del cliente.
 
+## Sincronización entre dispositivos
+
+La sección **«Sincronizar entre móvil y PC»** permite guardar las opciones en `options.json` de este repositorio:
+
+1. Crea un [fine-grained token](https://github.com/settings/personal-access-tokens/new) con acceso **solo a `xhome`** y permiso **Contents: Read and write**.
+2. Pégalo en la página y pulsa **Conectar** (se guarda únicamente en ese navegador, nunca en el repositorio).
+3. Repite la conexión una vez en cada dispositivo. Los cambios se suben y descargan automáticamente.
+
+También hay un botón **«Copiar enlace con mis opciones»** para llevar las opciones a otro dispositivo sin token.
+
 ## Privacidad
 
 La contraseña de la página es una protección básica y está en el código fuente.
-Para restringir el acceso de verdad, mantén este repositorio como **privado** en GitHub.
+No se guarda ningún token en el repositorio; si quieres restringir el acceso de verdad, mantén este repositorio como **privado** en GitHub (requiere plan Pro/Team para GitHub Pages).
